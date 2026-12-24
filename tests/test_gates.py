@@ -3,8 +3,9 @@ import unittest
 
 from counterfactual_harness.core import HarnessError
 from counterfactual_harness.gates import (
-    MAX_SLICES, STANDARD_PERTURBATIONS, VERDICT_SCHEMA, Slice, decoy_collapse_gate, equivariance_gate,
-    frame_parity_gate, grade_verdict, integer_root, positive_control_gate, smoothed_slice_geomean,
+    MAX_SLICES, STANDARD_PERTURBATIONS, VERDICT_SCHEMA, Slice, chance_collapse_gate, decoy_collapse_gate,
+    equivariance_gate, frame_parity_gate, grade_verdict, integer_root, positive_control_gate,
+    smoothed_slice_geomean,
 )
 
 
@@ -35,6 +36,20 @@ class Gates(unittest.TestCase):
         self.assertFalse(decoy_collapse_gate("0.9", "-0.9", "0.1").passed)
         self.assertFalse(decoy_collapse_gate(0, 0, "0.1").passed)
         self.refuses("VACUOUS_THRESHOLD", decoy_collapse_gate, 1, 0, 1)
+
+    def test_balanced_table_chance(self) -> None:
+        """An exact 8x8 XOR lookup scores near 1/8 on a shuffled table by construction."""
+        chance, margin = Fraction(1, 8), Fraction(1, 20)
+        decoy = Fraction(1301, 10000)  # 13.01% on 8x8 XOR.
+        self.assertFalse(chance_collapse_gate(decoy, 0, margin).passed)
+        self.assertTrue(chance_collapse_gate(decoy, chance, margin).passed)
+        self.assertFalse(chance_collapse_gate(chance + margin + Fraction(1, 1000), chance, margin).passed)
+        self.assertFalse(decoy_collapse_gate(1, decoy, margin, chance=0).passed)
+        self.assertTrue(decoy_collapse_gate(1, decoy, margin, chance=chance).passed)
+        self.assertFalse(decoy_collapse_gate(1, Fraction(1, 5), margin, chance=chance).passed)
+        self.refuses("INVALID_CHANCE", decoy_collapse_gate, 1, decoy, margin, 1)
+        self.refuses("INVALID_CHANCE", chance_collapse_gate, decoy, 1, margin)
+        self.refuses("VACUOUS_THRESHOLD", chance_collapse_gate, decoy, chance, 1 - chance)
 
     def test_equivariance(self) -> None:
         self.assertTrue(equivariance_gate("0.9", {"rotation": "0.8"}, "0.1").passed)
@@ -132,6 +147,15 @@ class GradeVerdict(unittest.TestCase):
         report = grade_verdict(verdict())
         self.assertTrue(report["all_gates_passed"])
         self.assertEqual(report["final_score"], "0.800000000000")
+
+    def test_verdict_decoy_chance(self) -> None:
+        payload = verdict()
+        payload["gates"]["decoy_collapse"] = {
+            "real_score": 1, "decoy_score": "0.1301", "max_decoy_ratio": "0.05", "chance": "1/8",
+        }
+        self.assertTrue(grade_verdict(payload)["all_gates_passed"])
+        payload["gates"]["decoy_collapse"]["chance"] = 0
+        self.assertFalse(grade_verdict(payload)["all_gates_passed"])
 
     def test_each_gate_alone_zeroes_the_score(self) -> None:
         edits = {

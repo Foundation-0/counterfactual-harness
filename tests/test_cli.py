@@ -92,9 +92,12 @@ class ThreeModes(unittest.TestCase):
 
 class SourceRules(unittest.TestCase):
     def test_no_assert_statements_and_only_stdlib_imports(self) -> None:
-        files = [*(ROOT / "counterfactual_harness").glob("*.py"), *(ROOT / "tests").glob("*.py"), ROOT / "verify.py"]
+        files = [
+            *(ROOT / "counterfactual_harness").glob("*.py"), *(ROOT / "tests").glob("*.py"),
+            ROOT / "verify.py", ROOT / "check_receipt.py",
+        ]
         self.assertGreater(len(files), 10)
-        allowed = sys.stdlib_module_names | {"counterfactual_harness"}
+        allowed = sys.stdlib_module_names | {"counterfactual_harness", "verify", "check_receipt"}
         for path in files:
             for node in ast.walk(ast.parse(path.read_text())):
                 self.assertNotIsInstance(node, ast.Assert, path.name)

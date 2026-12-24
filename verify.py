@@ -17,7 +17,7 @@ from counterfactual_harness.selftest import run_self_test  # noqa: E402
 
 def source_digest() -> str:
     digest = hashlib.sha256()
-    files = [ROOT / "verify.py"]
+    files = [ROOT / "verify.py", ROOT / "check_receipt.py"]
     for folder, pattern in (("counterfactual_harness", "*.py"), ("tests", "*.py"), ("examples", "*.json")):
         files.extend((ROOT / folder).glob(pattern))
     for path in sorted(files):

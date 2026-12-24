@@ -4,6 +4,12 @@ This is a small Python library and command line tool for grading work you do not
 
 A high score can come from a leaked label, a memorised file order or a metric that never fails. So the harness changes the input in ways where the right behaviour is known, and looks at how the score moves.
 
+## Trust boundary
+
+`grade` scores trusted grader-authored verdicts. It checks the arithmetic and the gate decisions on the numbers in that file. The submission must never write the verdict file, and the caller must wire real metric outputs into it. The harness also does not construct the counterfactuals; exact counterfactual construction stays with the caller.
+
+Staging inputs under the same user is not containment for hostile code. A staged command can read what that user can read and reach local sockets. Run third-party execution in a genuinely isolated environment, such as a separate container or user with no access to answers or secrets. CI checks the harness itself, not the runner host.
+
 ## Try it
 
 ```bash
@@ -20,7 +26,7 @@ The two example files have the same slice scores. The first ends with `final_sco
 
 | Gate | Passes when | Catches |
 | --- | --- | --- |
-| Decoy collapse | the score on shuffled input falls to a set fraction of the real score | answers that ignore the input |
+| Decoy collapse | the score on shuffled input falls to `chance` plus a set fraction of the real excess | answers that ignore the input |
 | Equivariance | rotation, mirror flip, gain change and stretch each cost no more than `max_drop` | answers tied to one orientation or scale |
 | Positive control | a case known to be good is scored as good | a metric that cannot detect anything |
 | Frame parity | the number of scored frames equals the number expected | dropped or repeated frames |
@@ -28,6 +34,10 @@ The two example files have the same slice scores. The first ends with `final_sco
 All four must be present in a verdict file. If stretch, say, should change the answer in your problem, list the perturbations that do apply under `required`. A gate also fails when its settings mean it could never fail, for example when `max_drop` is as large as the score itself.
 
 Gate decisions use exact fractions. A JSON number such as `0.1` is read as 1/10, and the Python functions refuse binary floats.
+
+On a balanced table with `n` classes, a uniform random guess scores `1/n` by construction. Set `chance` in `decoy_collapse` to that analytic value, or call `chance_collapse_gate(accuracy, chance, margin)` to enforce `|accuracy - chance| <= margin`.
+
+On an 8x8 XOR lookup the chance level is `1/8`, so a decoy accuracy near 13% is expected rather than a failure. The default `chance` is `0`, which keeps earlier verdict files unchanged.
 
 ## The score
 
@@ -86,6 +96,8 @@ python3 -I -B -W error verify.py
 ```
 
 Each command runs the unit tests and plants 13 faults, including linked files, a pipe in place of a result, a solver that breaks under mirroring, a tampered input and a false claim of isolation. Every fault has to be rejected, and a matching clean case has to be accepted. The three receipts are identical byte for byte.
+
+CI enforces the verifier exit code and requires `all_passed: true` on each receipt before comparing them. `check_receipt.py` also checks that the receipt source digest matches the checkout, so stale or copied receipts fail. `python3 -I -B check_receipt.py negative-fixture` confirms that corrupted and failing receipts exit nonzero.
 
 ## Origin
 

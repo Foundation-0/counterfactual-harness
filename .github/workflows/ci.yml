@@ -17,6 +17,9 @@ jobs:
     name: verify (python ${{ matrix.python }})
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
@@ -32,21 +35,47 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Allow unprivileged user namespaces
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        run: |
+          set -euo pipefail
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Tests and planted faults, normal mode
-        run: python3 -I -B verify.py | tee "$RUNNER_TEMP/normal.json"
+        run: |
+          set -euo pipefail
+          python3 -I -B verify.py > "$RUNNER_TEMP/normal.json"
+          python3 -I -B check_receipt.py check "$RUNNER_TEMP/normal.json"
       - name: Tests and planted faults, optimised mode
-        run: python3 -I -O -B verify.py | tee "$RUNNER_TEMP/optimised.json"
+        run: |
+          set -euo pipefail
+          python3 -I -O -B verify.py > "$RUNNER_TEMP/optimised.json"
+          python3 -I -B check_receipt.py check "$RUNNER_TEMP/optimised.json"
       - name: Tests and planted faults, warnings as errors
-        run: python3 -I -B -W error verify.py | tee "$RUNNER_TEMP/strict.json"
+        run: |
+          set -euo pipefail
+          python3 -I -B -W error verify.py > "$RUNNER_TEMP/strict.json"
+          python3 -I -B check_receipt.py check "$RUNNER_TEMP/strict.json"
+      - name: Negative fixture fails closed
+        run: |
+          set -euo pipefail
+          python3 -I -B check_receipt.py negative-fixture
+          if python3 -I -B -c 'import sys; sys.exit(1)' | tee "$RUNNER_TEMP/negative.json"; then
+            echo 'failing verifier unexpectedly produced a zero exit' >&2
+            exit 1
+          fi
+          if python3 -I -B check_receipt.py check "$RUNNER_TEMP/negative.json"; then
+            echo 'empty receipt unexpectedly passed validation' >&2
+            exit 1
+          fi
       - name: All three receipts are byte-identical
         working-directory: ${{ runner.temp }}
         run: |
+          set -euo pipefail
           sha256sum normal.json optimised.json strict.json
+          python3 -I -B "$GITHUB_WORKSPACE/check_receipt.py" same normal.json optimised.json strict.json
           cmp normal.json optimised.json
           cmp normal.json strict.json
       - name: Installed package passes its own self-test
         run: |
+          set -euo pipefail
           python3 -m pip install --no-deps .
           cd "$RUNNER_TEMP"
           python3 -I -m counterfactual_harness self-test

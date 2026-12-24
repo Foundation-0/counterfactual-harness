@@ -38,20 +38,57 @@ class GateResult:
 
 
 def decoy_collapse_gate(
-    real_score: ExactNumber, decoy_score: ExactNumber, max_decoy_ratio: ExactNumber
+    real_score: ExactNumber,
+    decoy_score: ExactNumber,
+    max_decoy_ratio: ExactNumber,
+    chance: ExactNumber = 0,
 ) -> GateResult:
-    """Pass only if the score on shuffled or decoy input falls to ``ratio * real`` or less.
+    """Pass only if the decoy score falls to chance plus ``ratio`` of the real excess.
 
-    The size of the decoy score counts, so a strong negative correlation is no collapse.
+    The distance from ``chance`` counts, so a strong negative correlation is no collapse.
+    With the default ``chance=0`` the bound is ``abs(decoy_score) <= ratio * real_score``.
+    On a balanced table with ``n`` classes a uniform random guess scores ``1/n`` by
+    construction. Pass that analytic value as ``chance`` so a solver that cannot beat
+    random guessing is not falsely failed.
     """
     real, decoy = to_fraction(real_score, "real_score"), to_fraction(decoy_score, "decoy_score")
     ratio = to_fraction(max_decoy_ratio, "max_decoy_ratio")
+    baseline = to_fraction(chance, "chance")
     require(0 <= ratio < 1, "VACUOUS_THRESHOLD", "max_decoy_ratio must be in [0, 1)")
-    if real <= 0:
-        return GateResult("decoy_collapse", False, abs(decoy), "real_score > 0", "no real signal to collapse")
-    passed = abs(decoy) <= ratio * real
-    detail = "decoy collapsed" if passed else "decoy score survived"
-    return GateResult("decoy_collapse", passed, abs(decoy) / real, f"<= {fraction_text(ratio)}", detail)
+    require(0 <= baseline < 1, "INVALID_CHANCE", "chance must be in [0, 1)")
+    excess = real - baseline
+    if excess <= 0:
+        return GateResult(
+            "decoy_collapse", False, abs(decoy - baseline), "real_score > chance", "no real signal to collapse"
+        )
+    passed = abs(decoy - baseline) <= ratio * excess
+    if baseline == 0:
+        detail = "decoy collapsed" if passed else "decoy score survived"
+        return GateResult("decoy_collapse", passed, abs(decoy) / real, f"<= {fraction_text(ratio)}", detail)
+    bound = f"<= {fraction_text(baseline)} + {fraction_text(ratio)} * ({fraction_text(real)} - {fraction_text(baseline)})"
+    detail = "decoy collapsed to chance" if passed else "decoy score above chance"
+    return GateResult("decoy_collapse", passed, abs(decoy - baseline) / excess, bound, detail)
+
+
+def chance_collapse_gate(
+    accuracy: ExactNumber, chance: ExactNumber, margin: ExactNumber
+) -> GateResult:
+    """Pass only if ``accuracy`` lies within ``margin`` of the analytic ``chance`` level.
+
+    This is the explicit margin form of the decoy collapse test for balanced tables,
+    where a uniform random guess has a nonzero expected score such as 1/8 on 8 classes.
+    """
+    acc = to_fraction(accuracy, "accuracy")
+    baseline = to_fraction(chance, "chance")
+    limit = to_fraction(margin, "margin")
+    require(0 <= baseline < 1, "INVALID_CHANCE", "chance must be in [0, 1)")
+    require(0 <= limit < 1 - baseline, "VACUOUS_THRESHOLD", "margin must leave room for a real signal")
+    passed = abs(acc - baseline) <= limit
+    detail = "decoy collapsed to chance" if passed else "decoy score above chance"
+    return GateResult(
+        "decoy_collapse", passed, abs(acc - baseline),
+        f"<= {fraction_text(limit)} from {fraction_text(baseline)}", detail,
+    )
 
 
 def equivariance_gate(
@@ -225,7 +262,10 @@ def grade_verdict(payload: Any) -> dict[str, Any]:
     require(top["schema"] == VERDICT_SCHEMA, "INVALID_VERDICT", f"schema must be {VERDICT_SCHEMA}")
     spec = _fields(top["gates"], "gates", {"decoy_collapse", "equivariance", "positive_control", "frame_parity"})
 
-    decoy = _fields(spec["decoy_collapse"], "decoy_collapse", {"real_score", "decoy_score", "max_decoy_ratio"})
+    decoy = _fields(
+        spec["decoy_collapse"], "decoy_collapse",
+        {"real_score", "decoy_score", "max_decoy_ratio"}, frozenset({"chance"}),
+    )
     equivariance = _fields(
         spec["equivariance"], "equivariance", {"base_score", "perturbed_scores", "max_drop"}, frozenset({"required"})
     )
