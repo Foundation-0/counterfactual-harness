@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "counterfactual-harness"
+description = "Exact, fail-closed grading for untrusted submissions, with no runtime dependencies."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = []
+dynamic = ["version"]
+
+[project.scripts]
+counterfactual-harness = "counterfactual_harness.cli:main"
+
+[tool.setuptools]
+packages = ["counterfactual_harness"]
+
+[tool.setuptools.package-data]
+counterfactual_harness = ["py.typed"]
+
+[tool.setuptools.dynamic]
+version = { attr = "counterfactual_harness.__version__" }
