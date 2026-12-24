@@ -1,0 +1,52 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: verify (python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.14"]
+    env:
+      # Turns a missing network namespace into a failure on this host.
+      CFH_REQUIRE_ISOLATION: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Tests and planted faults, normal mode
+        run: python3 -I -B verify.py | tee "$RUNNER_TEMP/normal.json"
+      - name: Tests and planted faults, optimised mode
+        run: python3 -I -O -B verify.py | tee "$RUNNER_TEMP/optimised.json"
+      - name: Tests and planted faults, warnings as errors
+        run: python3 -I -B -W error verify.py | tee "$RUNNER_TEMP/strict.json"
+      - name: All three receipts are byte-identical
+        working-directory: ${{ runner.temp }}
+        run: |
+          sha256sum normal.json optimised.json strict.json
+          cmp normal.json optimised.json
+          cmp normal.json strict.json
+      - name: Installed package passes its own self-test
+        run: |
+          python3 -m pip install --no-deps .
+          cd "$RUNNER_TEMP"
+          python3 -I -m counterfactual_harness self-test

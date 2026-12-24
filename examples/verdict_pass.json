@@ -1,0 +1,49 @@
+{
+  "schema": "counterfactual_harness.verdict.v1",
+  "eps": "1/20",
+  "slices": [
+    {
+      "id": "easy",
+      "raw": 0.81,
+      "nop_floor": 0.2,
+      "physical_ceiling": 0.86
+    },
+    {
+      "id": "medium",
+      "raw": 0.74,
+      "nop_floor": 0.2,
+      "physical_ceiling": 0.86
+    },
+    {
+      "id": "hard",
+      "raw": 0.55,
+      "nop_floor": 0.2,
+      "physical_ceiling": 0.86
+    }
+  ],
+  "gates": {
+    "decoy_collapse": {
+      "real_score": 0.7,
+      "decoy_score": 0.03,
+      "max_decoy_ratio": 0.1
+    },
+    "equivariance": {
+      "base_score": 0.7,
+      "perturbed_scores": {
+        "rotation": 0.7,
+        "mirror": 0.695,
+        "gain": 0.7,
+        "stretch": 0.692
+      },
+      "max_drop": 0.01
+    },
+    "positive_control": {
+      "control_score": 0.93,
+      "min_control": 0.9
+    },
+    "frame_parity": {
+      "expected_count": 4096,
+      "actual_count": 4096
+    }
+  }
+}
